@@ -1,0 +1,181 @@
+import os
+import re
+import uuid
+from flask import Flask, render_template, request, redirect, url_for
+from bson.objectid import ObjectId
+from werkzeug.utils import secure_filename
+from database import dbConnection
+from productos import Producto
+
+app = Flask(__name__)
+
+# Configuración de carpeta para imágenes subidas
+CARPETA_SUBIDAS = os.path.join('static', 'uploads')
+os.makedirs(CARPETA_SUBIDAS, exist_ok=True)
+
+# Generar imagen por defecto local si no existe
+RUTA_IMAGEN_DEFECTO = os.path.join(CARPETA_SUBIDAS, 'default.svg')
+if not os.path.exists(RUTA_IMAGEN_DEFECTO):
+    with open(RUTA_IMAGEN_DEFECTO, 'w', encoding='utf-8') as f:
+        f.write(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="250" viewBox="0 0 400 250">'
+            '<rect width="400" height="250" fill="#e9f5f2"/>'
+            '<rect x="182" y="65" width="36" height="120" rx="6" fill="#198754"/>'
+            '<rect x="140" y="107" width="120" height="36" rx="6" fill="#198754"/>'
+            '</svg>'
+        )
+
+db = dbConnection()
+coleccion_productos = db['productos']
+
+@app.route('/')
+def inicio():
+    return redirect(url_for('listar_productos'))
+# Listar Productos
+@app.route('/products')
+def listar_productos():
+    nombre = request.args.get('nombre', '').strip()
+    categoria = request.args.get('categoria', '').strip()
+    precio_min = request.args.get('precio_min', '').strip()
+    precio_max = request.args.get('precio_max', '').strip()
+
+    filtro = {}
+
+    # Filtro por letras 
+    if nombre:
+        filtro['nombre'] = {'$regex': re.escape(nombre), '$options': 'i'}
+
+    # Filtro exacto por categoría
+    if categoria:
+        filtro['categoria'] = categoria
+
+    # Filtro por rango de precios 
+    rango_precio = {}
+    if precio_min:
+        try:
+            rango_precio['$gte'] = float(precio_min)
+        except ValueError:
+            pass
+    if precio_max:
+        try:
+            rango_precio['$lte'] = float(precio_max)
+        except ValueError:
+            pass
+
+    if rango_precio:
+        filtro['precio'] = rango_precio
+
+    productos = list(coleccion_productos.find(filtro))
+    return render_template(
+        'productos.html',
+        productos=productos,
+        nombre=nombre,
+        categoria=categoria,
+        precio_min=precio_min,
+        precio_max=precio_max
+    )
+# Para nuevo producto
+@app.route('/products/new', methods=['GET', 'POST'])
+def nuevo_producto():
+    if request.method == 'POST':
+        nombre = request.form.get('nombre', '').strip()
+        categoria = request.form.get('categoria', '').strip()
+        precio = request.form.get('precio', 0)
+        stock = request.form.get('stock', 0)
+        descripcion = request.form.get('descripcion', '').strip()
+
+        archivo = request.files.get('imagen_archivo')
+        url_imagen = request.form.get('imagen_url', '').strip()
+
+        # Prioridad: 1) Archivo local -> 2) URL -> 3) Imagen por defecto
+        if archivo and archivo.filename != '':
+            nombre_seguro = secure_filename(archivo.filename)
+            nombre_unico = f"{uuid.uuid4().hex}_{nombre_seguro}"
+            ruta_guardado = os.path.join(CARPETA_SUBIDAS, nombre_unico)
+            archivo.save(ruta_guardado)
+            imagen_final = f"/static/uploads/{nombre_unico}"
+        elif url_imagen:
+            imagen_final = url_imagen
+        else:
+            imagen_final = "/static/uploads/default.svg"
+
+        producto = Producto(nombre, descripcion, precio, stock, categoria, imagen_final)
+        coleccion_productos.insert_one(producto.toDBCollection())
+
+        return redirect(url_for('listar_productos'))
+
+    return render_template('nuevo_producto.html')
+# Para mostrar detalle del producto
+@app.route('/products/<id>')
+def detalle_producto(id):
+    try:
+        producto = coleccion_productos.find_one({'_id': ObjectId(id)})
+    except Exception:
+        return redirect(url_for('listar_productos'))
+
+    if not producto:
+        return redirect(url_for('listar_productos'))
+
+    return render_template('detalle_producto.html', producto=producto)
+@app.route('/products/<id>/edit', methods=['GET', 'POST'])
+# Editar un producto
+def editar_producto(id):
+    try:
+        producto = coleccion_productos.find_one({'_id': ObjectId(id)})
+    except Exception:
+        return redirect(url_for('listar_productos'))
+
+    if not producto:
+        return redirect(url_for('listar_productos'))
+
+    if request.method == 'POST':
+        nombre = request.form.get('nombre', '').strip()
+        categoria = request.form.get('categoria', '').strip()
+        precio = request.form.get('precio', 0)
+        stock = request.form.get('stock', 0)
+        descripcion = request.form.get('descripcion', '').strip()
+
+        archivo = request.files.get('imagen_archivo')
+        url_imagen = request.form.get('imagen_url', '').strip()
+
+        # Prioridad: 1) Nuevo archivo -> 2) Nueva URL -> 3) Mantener imagen actual
+        if archivo and archivo.filename != '':
+            nombre_seguro = secure_filename(archivo.filename)
+            nombre_unico = f"{uuid.uuid4().hex}_{nombre_seguro}"
+            ruta_guardado = os.path.join(CARPETA_SUBIDAS, nombre_unico)
+            archivo.save(ruta_guardado)
+            imagen_final = f"/static/uploads/{nombre_unico}"
+        elif url_imagen:
+            imagen_final = url_imagen
+        else:
+            imagen_final = producto.get('imagen', '/static/uploads/default.svg')
+
+        producto_actualizado = Producto(nombre, descripcion, precio, stock, categoria, imagen_final)
+        coleccion_productos.update_one(
+            {'_id': ObjectId(id)},
+            {'$set': producto_actualizado.toDBCollection()}
+        )
+
+        return redirect(url_for('listar_productos'))
+
+    return render_template('editar_producto.html', producto=producto)
+# Eliminar producto
+@app.route('/products/<id>/delete', methods=['GET', 'POST'])
+def eliminar_producto(id):
+    try:
+        producto = coleccion_productos.find_one({'_id': ObjectId(id)})
+    except Exception:
+        return redirect(url_for('listar_productos'))
+
+    if not producto:
+        return redirect(url_for('listar_productos'))
+
+    if request.method == 'POST':
+        coleccion_productos.delete_one({'_id': ObjectId(id)})
+        return redirect(url_for('listar_productos'))
+
+    return render_template('eliminar_producto.html', producto=producto)
+if __name__ == '__main__':
+    app.run(debug=True, port=4000)
+
+    
