@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inventario General - Farmacia</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+
+    <nav class="navbar navbar-dark bg-success mb-4 shadow-sm">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="/products">Inventario Farmacia</a>
+            <a href="/products/new" class="btn btn-light text-success fw-semibold">+ Nuevo Producto</a>
+        </div>
+    </nav>
+
+    <div class="container mb-5">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h3 class="fw-bold text-dark mb-0">Inventario General de Farmacia</h3>
+                <small class="text-muted">Catálogo completo de medicamentos e insumos registrados</small>
+            </div>
+            <span class="badge bg-success fs-6 px-3 py-2">
+                Mostrando: {{ productos|length }} productos
+            </span>
+        </div>
+
+        <!-- Panel de Búsqueda y Filtros Combinados -->
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-body bg-white rounded">
+                <form action="/products" method="GET" class="row g-3 align-items-end">
+                    
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold small text-secondary mb-1">Buscar por nombre</label>
+                        <input type="text" name="nombre" class="form-control" placeholder="Ej: Paracetamol, Vitamina..." value="{{ nombre }}">
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold small text-secondary mb-1">Categoría</label>
+                        <select name="categoria" class="form-select">
+                            <option value="">Todas las categorías</option>
+                            <option value="Analgésicos" {% if categoria == 'Analgésicos' %}selected{% endif %}>Analgésicos</option>
+                            <option value="Antibióticos" {% if categoria == 'Antibióticos' %}selected{% endif %}>Antibióticos</option>
+                            <option value="Vitaminas y Suplementos" {% if categoria == 'Vitaminas y Suplementos' %}selected{% endif %}>Vitaminas y Suplementos</option>
+                            <option value="Cuidado Personal" {% if categoria == 'Cuidado Personal' %}selected{% endif %}>Cuidado Personal</option>
+                            <option value="Primeros Auxilios" {% if categoria == 'Primeros Auxilios' %}selected{% endif %}>Primeros Auxilios</option>
+                            <option value="Dermatología" {% if categoria == 'Dermatología' %}selected{% endif %}>Dermatología</option>
+                        </select>
+                    </div>
+
+                    <div class="col-6 col-md-2">
+                        <label class="form-label fw-semibold small text-secondary mb-1">Precio mín. (Bs.)</label>
+                        <input type="number" step="0.01" min="0" name="precio_min" class="form-control" placeholder="0.00" value="{{ precio_min }}">
+                    </div>
+
+                    <div class="col-6 col-md-2">
+                        <label class="form-label fw-semibold small text-secondary mb-1">Precio máx. (Bs.)</label>
+                        <input type="number" step="0.01" min="0" name="precio_max" class="form-control" placeholder="999.00" value="{{ precio_max }}">
+                    </div>
+
+                    <div class="col-md-1 d-grid gap-1">
+                        <button type="submit" class="btn btn-success fw-semibold">Filtrar</button>
+                        <a href="/products" class="btn btn-outline-secondary btn-sm">Limpiar</a>
+                    </div>
+
+                </form>
+            </div>
+        </div>
+
+        <!-- Cuadrícula de Productos -->
+        <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
+            {% for producto in productos %}
+            <div class="col">
+                <div class="card h-100 shadow-sm border-0">
+                    <img src="{{ producto.imagen }}" class="card-img-top" alt="{{ producto.nombre }}" style="height: 200px; object-fit: cover;">
+                    
+                    <div class="card-body d-flex flex-column">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="badge bg-success">{{ producto.categoria }}</span>
+                            {% if producto.stock > 5 %}
+                                <span class="badge bg-secondary">Stock: {{ producto.stock }} uds.</span>
+                            {% elif producto.stock > 0 %}
+                                <span class="badge bg-warning text-dark">Stock bajo: {{ producto.stock }} uds.</span>
+                            {% else %}
+                                <span class="badge bg-danger">Agotado (0)</span>
+                            {% endif %}
+                        </div>
+
+                        <h5 class="card-title fw-bold text-dark">{{ producto.nombre }}</h5>
+                        <p class="card-text text-muted small flex-grow-1">{{ producto.descripcion }}</p>
+                        
+                        <div class="mt-2 pt-2 border-top d-flex justify-content-between align-items-center">
+                            <span class="text-muted small">Precio unitario:</span>
+                            <span class="fs-5 fw-bold text-success">Bs. {{ "%.2f"|format(producto.precio) }}</span>
+                        </div>
+                    </div>
+
+                    <div class="card-footer bg-white border-top-0 pb-3 pt-0">
+                        <div class="d-flex justify-content-between gap-2">
+                            <a href="/products/{{ producto._id }}" class="btn btn-outline-primary btn-sm flex-fill">
+                                Ver detalle
+                            </a>
+                            <a href="/products/{{ producto._id }}/edit" class="btn btn-outline-warning btn-sm flex-fill">
+                                Editar
+                            </a>
+                            <a href="/products/{{ producto._id }}/delete" class="btn btn-outline-danger btn-sm flex-fill">
+                                Eliminar
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% else %}
+            <div class="col-12">
+                <div class="alert alert-info text-center py-4 shadow-sm">
+                    {% if nombre or categoria or precio_min or precio_max %}
+                        <h5>No se encontraron productos con esos filtros</h5>
+                        <p class="mb-3">Intenta ampliar el rango de precios o limpiar los criterios de búsqueda.</p>
+                        <a href="/products" class="btn btn-secondary">Limpiar filtros</a>
+                    {% else %}
+                        <h5>No hay productos registrados en el inventario</h5>
+                        <p class="mb-3">Comienza agregando el primer medicamento o insumo al sistema.</p>
+                        <a href="/products/new" class="btn btn-success">+ Registrar primer producto</a>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+</body>
+</html>
