@@ -69,3 +69,6 @@ proyecto-farmacia/
 
 5. **Abrir en el navegador:**
    Ingresa a `http://localhost:4000` (redirige automáticamente a `http://localhost:4000/products`).
+
+
+   VIDEO DEMOSTRATIVO: https://drive.google.com/drive/folders/1niamBwVeMOJFa2SXAakhIViyzgpr70jc?usp=sharing
