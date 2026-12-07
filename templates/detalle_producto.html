@@ -11,7 +11,12 @@
     <nav class="navbar navbar-dark bg-success mb-4 shadow-sm">
         <div class="container">
             <a class="navbar-brand fw-bold" href="/products">Inventario Farmacia</a>
-            <a href="/products" class="btn btn-outline-light btn-sm">Volver al listado</a>
+            <div class="d-flex align-items-center gap-2">
+                <a href="/cart" class="btn btn-warning text-dark fw-semibold btn-sm">
+                    Carrito <span class="badge bg-dark text-white ms-1">{{ total_items_carrito }}</span>
+                </a>
+                <a href="/products" class="btn btn-outline-light btn-sm">Volver al listado</a>
+            </div>
         </div>
     </nav>
 
@@ -51,6 +56,18 @@
                                     <h6 class="fw-bold text-secondary">Descripción / Indicaciones:</h6>
                                     <p class="card-text text-dark">{{ producto.descripcion }}</p>
                                 </div>
+
+                                <form action="/cart/add/{{ producto._id }}" method="POST" class="d-grid mb-3">
+                                    {% if producto.stock > 0 %}
+                                        <button type="submit" class="btn btn-success fw-semibold py-2">
+                                            Agregar al carrito
+                                        </button>
+                                    {% else %}
+                                        <button type="button" class="btn btn-secondary py-2" disabled>
+                                            Producto agotado
+                                        </button>
+                                    {% endif %}
+                                </form>
 
                                 <div class="d-flex flex-wrap gap-2 pt-3 border-top">
                                     <a href="/products" class="btn btn-outline-secondary">

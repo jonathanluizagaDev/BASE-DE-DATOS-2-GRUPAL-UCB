@@ -11,7 +11,12 @@
     <nav class="navbar navbar-dark bg-success mb-4 shadow-sm">
         <div class="container">
             <a class="navbar-brand fw-bold" href="/products">Inventario Farmacia</a>
-            <a href="/products/new" class="btn btn-light text-success fw-semibold">+ Nuevo Producto</a>
+            <div class="d-flex align-items-center gap-2">
+                <a href="/cart" class="btn btn-warning text-dark fw-semibold">
+                    Carrito <span class="badge bg-dark text-white ms-1">{{ total_items_carrito }}</span>
+                </a>
+                <a href="/products/new" class="btn btn-light text-success fw-semibold">+ Nuevo Producto</a>
+            </div>
         </div>
     </nav>
 
@@ -97,6 +102,18 @@
                     </div>
 
                     <div class="card-footer bg-white border-top-0 pb-3 pt-0">
+                        <form action="/cart/add/{{ producto._id }}" method="POST" class="d-grid mb-2">
+                            {% if producto.stock > 0 %}
+                                <button type="submit" class="btn btn-success btn-sm fw-semibold">
+                                    Agregar al carrito
+                                </button>
+                            {% else %}
+                                <button type="button" class="btn btn-secondary btn-sm" disabled>
+                                    Sin stock disponible
+                                </button>
+                            {% endif %}
+                        </form>
+
                         <div class="d-flex justify-content-between gap-2">
                             <a href="/products/{{ producto._id }}" class="btn btn-outline-primary btn-sm flex-fill">
                                 Ver detalle
