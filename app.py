@@ -1,11 +1,13 @@
 import os
 import re
 import uuid
+from datetime import datetime
 from flask import Flask, render_template, request, redirect, url_for
-from bson.objectid import ObjectId
 from werkzeug.utils import secure_filename
-from database import dbConnection
+from bson.objectid import ObjectId
+from database import dbConnection, obtenerColecciones
 from productos import Producto
+from modelos_nosql import ItemCarrito, Carrito
 
 app = Flask(__name__)
 
@@ -26,7 +28,17 @@ if not os.path.exists(RUTA_IMAGEN_DEFECTO):
         )
 
 db = dbConnection()
-coleccion_productos = db['productos']
+colecciones = obtenerColecciones()
+coleccion_productos = colecciones['productos']
+coleccion_carritos = colecciones['carritos']
+
+@app.context_processor
+def inyectar_contador_carrito():
+    carrito = coleccion_carritos.find_one({'usuario_id': 'carrito_activo'})
+    total_items = 0
+    if carrito and 'items' in carrito:
+        total_items = sum(int(item.get('cantidad', 0)) for item in carrito['items'])
+    return {'total_items_carrito': total_items}
 
 @app.route('/')
 def inicio():
@@ -175,6 +187,68 @@ def eliminar_producto(id):
         return redirect(url_for('listar_productos'))
 
     return render_template('eliminar_producto.html', producto=producto)
+## Carrito de compras
+@app.route('/cart/add/<id>', methods=['POST', 'GET'])
+def agregar_al_carrito(id):
+    try:
+        producto = coleccion_productos.find_one({'_id': ObjectId(id)})
+    except Exception:
+        return redirect(url_for('listar_productos'))
+
+    if not producto or int(producto.get('stock', 0)) <= 0:
+        return redirect(request.referrer or url_for('listar_productos'))
+
+    producto_id_str = str(producto['_id'])
+    precio_unitario = float(producto['precio'])
+    stock_disponible = int(producto['stock'])
+
+    carrito = coleccion_carritos.find_one({'usuario_id': 'carrito_activo'})
+
+    if not carrito:
+        primer_item = ItemCarrito(producto_id_str, producto['nombre'], precio_unitario, 1)
+        nuevo_carrito = Carrito(usuario_id='carrito_activo', items=[primer_item])
+        coleccion_carritos.insert_one(nuevo_carrito.toDBCollection())
+    else:
+        items_actuales = carrito.get('items', [])
+        item_existente = next((i for i in items_actuales if i.get('producto_id') == producto_id_str), None)
+
+        if item_existente:
+            nueva_cantidad = int(item_existente.get('cantidad', 1)) + 1
+            if nueva_cantidad <= stock_disponible:
+                nuevo_subtotal = round(precio_unitario * nueva_cantidad, 2)
+                nuevo_total = round(
+                    sum(
+                        nuevo_subtotal if i.get('producto_id') == producto_id_str else float(i.get('subtotal', 0))
+                        for i in items_actuales
+                    ),
+                    2
+                )
+                coleccion_carritos.update_one(
+                    {'usuario_id': 'carrito_activo', 'items.producto_id': producto_id_str},
+                    {
+                        '$set': {
+                            'items.$.cantidad': nueva_cantidad,
+                            'items.$.subtotal': nuevo_subtotal,
+                            'total_general': nuevo_total,
+                            'fecha': datetime.now()
+                        }
+                    }
+                )
+        else:
+            nuevo_item = ItemCarrito(producto_id_str, producto['nombre'], precio_unitario, 1).toDBCollection()
+            nuevo_total = round(float(carrito.get('total_general', 0)) + nuevo_item['subtotal'], 2)
+            coleccion_carritos.update_one(
+                {'usuario_id': 'carrito_activo'},
+                {
+                    '$push': {'items': nuevo_item},
+                    '$set': {
+                        'total_general': nuevo_total,
+                        'fecha': datetime.now()
+                    }
+                }
+            )
+
+    return redirect(request.referrer or url_for('listar_productos'))
 if __name__ == '__main__':
     app.run(debug=True, port=4000)
 
