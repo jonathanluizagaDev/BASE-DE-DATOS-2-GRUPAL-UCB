@@ -12,6 +12,7 @@
         <div class="container">
             <a class="navbar-brand fw-bold" href="/products">Inventario Farmacia</a>
             <div class="d-flex align-items-center gap-2">
+                <a href="{{ url_for('historial_ventas') }}" class="btn btn-outline-light">Historial de ventas</a>
                 <a href="/cart" class="btn btn-warning text-dark fw-semibold">
                     Carrito <span class="badge bg-dark text-white ms-1">{{ total_items_carrito }}</span>
                 </a>

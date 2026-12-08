@@ -8,6 +8,7 @@ from bson.objectid import ObjectId
 from database import dbConnection, obtenerColecciones
 from productos import Producto
 from modelos_nosql import ItemCarrito, Carrito
+from reportes import obtener_reporte_ventas
 
 app = Flask(__name__)
 
@@ -31,6 +32,14 @@ db = dbConnection()
 colecciones = obtenerColecciones()
 coleccion_productos = colecciones['productos']
 coleccion_carritos = colecciones['carritos']
+coleccion_ventas = colecciones['ventas']
+
+
+@app.route('/sales')
+def historial_ventas():
+    resumen, ranking = obtener_reporte_ventas(coleccion_ventas)
+    ventas = list(coleccion_ventas.find().sort([('fecha', -1), ('_id', -1)]))
+    return render_template('ventas.html', ventas=ventas, resumen=resumen, ranking=ranking)
 
 @app.context_processor
 def inyectar_contador_carrito():
@@ -251,5 +260,3 @@ def agregar_al_carrito(id):
     return redirect(request.referrer or url_for('listar_productos'))
 if __name__ == '__main__':
     app.run(debug=True, port=4000)
-
-    
