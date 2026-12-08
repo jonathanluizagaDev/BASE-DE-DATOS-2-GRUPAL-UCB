@@ -9,6 +9,7 @@ from database import dbConnection, obtenerColecciones
 from productos import Producto
 from modelos_nosql import ItemCarrito, Carrito
 from reportes import obtener_reporte_ventas
+from modelos_nosql import ItemCarrito, Carrito, Venta
 
 app = Flask(__name__)
 
@@ -30,6 +31,9 @@ if not os.path.exists(RUTA_IMAGEN_DEFECTO):
 
 db = dbConnection()
 colecciones = obtenerColecciones()
+coleccion_productos = colecciones['productos']
+coleccion_carritos = colecciones['carritos']
+coleccion_ventas = colecciones['ventas']
 coleccion_productos = colecciones['productos']
 coleccion_carritos = colecciones['carritos']
 coleccion_ventas = colecciones['ventas']
@@ -360,6 +364,58 @@ def eliminar_del_carrito(id):
     )
     recalcular_total_carrito()
     return redirect(url_for('ver_carrito'))
+
+@app.route('/cart/checkout', methods=['POST'])
+def procesar_checkout():
+    carrito = coleccion_carritos.find_one({'usuario_id': 'carrito_activo'})
+    if not carrito or not carrito.get('items'):
+        return redirect(url_for('ver_carrito'))
+
+    items = carrito.get('items', [])
+    metodo_pago = request.form.get('metodo_pago', 'Efectivo')
+
+    # 1. Validar stock disponible de TODOS los ítems antes de procesar nada
+    for item in items:
+        try:
+            prod_db = coleccion_productos.find_one({'_id': ObjectId(item['producto_id'])})
+        except Exception:
+            prod_db = None
+
+        stock_actual = int(prod_db.get('stock', 0)) if prod_db else 0
+        cantidad_pedida = int(item.get('cantidad', 0))
+
+        if not prod_db or cantidad_pedida > stock_actual:
+            return redirect(url_for('ver_carrito'))
+
+    # 2. Insertar el comprobante completo en la colección 'ventas' con subdocumentos embebidos
+    nueva_venta = Venta(items=items, metodo_pago=metodo_pago)
+    venta_doc = nueva_venta.toDBCollection()
+    resultado = coleccion_ventas.insert_one(venta_doc)
+
+    # 3. Descontar el stock en 'productos' usando el operador $inc
+    for item in items:
+        coleccion_productos.update_one(
+            {'_id': ObjectId(item['producto_id'])},
+            {'$inc': {'stock': -int(item['cantidad'])}}
+        )
+
+    # 4. Vaciar el carrito activo en MongoDB
+    coleccion_carritos.update_one(
+        {'usuario_id': 'carrito_activo'},
+        {
+            '$set': {
+                'items': [],
+                'total_general': 0.0,
+                'fecha': datetime.now()
+            }
+        }
+    )
+
+    return render_template(
+        'comprobante_venta.html',
+        venta=venta_doc,
+        venta_id=resultado.inserted_id
+    )
 
 if __name__ == '__main__':
     app.run(debug=True, port=4000)
