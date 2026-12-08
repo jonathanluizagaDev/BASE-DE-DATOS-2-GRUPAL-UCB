@@ -6,6 +6,7 @@ from uuid import uuid4
 
 # Se establece antes de importar la aplicación para no tocar BD_Farmacia.
 os.environ['MONGO_DB'] = 'test_t15_' + uuid4().hex
+os.environ.setdefault('SECRET_KEY', 'prueba-unicamente')
 
 from app import app, coleccion_ventas, db
 from modelos_nosql import ItemCarrito, Venta
@@ -21,6 +22,9 @@ class ReporteVentasTest(unittest.TestCase):
         coleccion_ventas.delete_many({})
         app.config['TESTING'] = True
         self.client = app.test_client()
+        with self.client.session_transaction() as sesion:
+            sesion['usuario'] = 'test-admin'
+            sesion['rol'] = 'admin'
 
     def insertar_ventas(self):
         ventas = [

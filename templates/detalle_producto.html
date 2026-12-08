@@ -58,6 +58,7 @@
                                 </div>
 
                                 <form action="/cart/add/{{ producto._id }}" method="POST" class="d-grid mb-3">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                     {% if producto.stock > 0 %}
                                         <button type="submit" class="btn btn-success fw-semibold py-2">
                                             Agregar al carrito

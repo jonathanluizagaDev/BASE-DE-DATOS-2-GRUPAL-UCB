@@ -2,7 +2,14 @@ import os
 import re
 import uuid
 from datetime import datetime
-from flask import Flask, render_template, request, redirect, url_for
+from flask import Flask, render_template, request, redirect, url_for, session, abort, flash
+from werkzeug.security import check_password_hash, generate_password_hash
+from functools import wraps
+import secrets
+import hmac
+import click
+from checkout import confirmar_venta, VentaInvalida
+from carrito_service import modificar_carrito, ConflictoCarrito
 from werkzeug.utils import secure_filename
 from bson.objectid import ObjectId
 from database import dbConnection, obtenerColecciones
@@ -12,6 +19,10 @@ from reportes import obtener_reporte_ventas
 from modelos_nosql import ItemCarrito, Carrito, Venta
 from modelos_nosql import ItemCarrito, Carrito, Venta, Notificacion
 app = Flask(__name__)
+app.config.update(SECRET_KEY=os.getenv('SECRET_KEY'), SESSION_COOKIE_HTTPONLY=True,
+                  SESSION_COOKIE_SAMESITE='Lax', SESSION_COOKIE_SECURE=os.getenv('COOKIE_SECURE', '').lower() == 'true')
+if not app.config['SECRET_KEY']:
+    raise RuntimeError('Configure SECRET_KEY con una clave aleatoria persistente antes de iniciar')
 
 # Configuración de carpeta para imágenes subidas
 CARPETA_SUBIDAS = os.path.join('static', 'uploads')
@@ -36,6 +47,65 @@ coleccion_carritos = colecciones['carritos']
 coleccion_ventas = colecciones['ventas']
 coleccion_notificaciones = colecciones['notificaciones']
 
+@app.cli.command('crear-usuario')
+@click.argument('nombre')
+@click.option('--rol', type=click.Choice(['admin', 'vendedor']), required=True)
+@click.password_option(confirmation_prompt=True)
+def crear_usuario(nombre, rol, password):
+    """Crear un usuario local con contraseña introducida de forma oculta."""
+    nombre = nombre.strip().lower()
+    if not nombre or len(password) < 12:
+        raise click.ClickException('Se requiere usuario y contraseña de al menos 12 caracteres')
+    db.usuarios.create_index('nombre', unique=True)
+    try:
+        db.usuarios.insert_one({'nombre': nombre, 'rol': rol, 'password_hash': generate_password_hash(password)})
+    except Exception as e:
+        raise click.ClickException('No se pudo crear el usuario; compruebe que no exista') from e
+    click.echo('Usuario creado')
+
+
+def csrf_token():
+    if 'csrf' not in session:
+        session['csrf'] = secrets.token_urlsafe(32)
+    return session['csrf']
+
+app.jinja_env.globals['csrf_token'] = csrf_token
+
+@app.before_request
+def seguridad():
+    if request.method in ('POST', 'PUT', 'PATCH', 'DELETE'):
+        token = request.form.get('csrf_token', '')
+        if not session.get('csrf') or not hmac.compare_digest(session['csrf'], token):
+            abort(400, 'Token CSRF inválido')
+    if request.endpoint in ('static', 'login'):
+        return
+    usuario = session.get('usuario')
+    if not usuario:
+        return redirect(url_for('login'))
+    admin = {'nuevo_producto', 'editar_producto', 'eliminar_producto', 'ver_notificaciones',
+             'marcar_notificacion_leida', 'marcar_todas_notificaciones_leidas', 'historial_ventas'}
+    if request.endpoint in admin and session.get('rol') != 'admin':
+        abort(403)
+
+@app.route('/login', methods=['GET', 'POST'])
+def login():
+    error = None
+    if request.method == 'POST':
+        usuario = db.usuarios.find_one({'nombre': request.form.get('nombre', '').strip().lower()})
+        if usuario and check_password_hash(usuario['password_hash'], request.form.get('password', '')):
+            session.clear()
+            session['usuario'] = str(usuario['_id'])
+            session['rol'] = usuario['rol']
+            return redirect(url_for('listar_productos'))
+        error = 'Usuario o contraseña incorrectos'
+    return render_template('login.html', error=error)
+
+@app.post('/logout')
+def logout():
+    session.clear()
+    return redirect(url_for('login'))
+
+
 
 @app.route('/sales')
 def historial_ventas():
@@ -45,7 +115,7 @@ def historial_ventas():
 
 @app.context_processor
 def inyectar_contadores_navbar():
-    carrito = coleccion_carritos.find_one({'usuario_id': 'carrito_activo'})
+    carrito = coleccion_carritos.find_one({'usuario_id': session.get('usuario')})
     total_items = 0
     if carrito and 'items' in carrito:
         total_items = sum(int(item.get('cantidad', 0)) for item in carrito['items'])
@@ -230,82 +300,29 @@ def eliminar_producto(id):
 
     return render_template('eliminar_producto.html', producto=producto)
 ## Carrito de compras
-@app.route('/cart/add/<id>', methods=['POST', 'GET'])
+@app.route('/cart/add/<id>', methods=['POST'])
 def agregar_al_carrito(id):
     try:
-        producto = coleccion_productos.find_one({'_id': ObjectId(id)})
-    except Exception:
-        return redirect(url_for('listar_productos'))
+        modificar_carrito(db, session['usuario'], ObjectId(id), 'agregar')
+    except (ValueError, ConflictoCarrito):
+        flash('No se pudo agregar el producto', 'warning')
+    return redirect(url_for('listar_productos'))
 
-    if not producto or int(producto.get('stock', 0)) <= 0:
-        return redirect(request.referrer or url_for('listar_productos'))
-
-    producto_id_str = str(producto['_id'])
-    precio_unitario = float(producto['precio'])
-    stock_disponible = int(producto['stock'])
-
-    carrito = coleccion_carritos.find_one({'usuario_id': 'carrito_activo'})
-
-    if not carrito:
-        primer_item = ItemCarrito(producto_id_str, producto['nombre'], precio_unitario, 1)
-        nuevo_carrito = Carrito(usuario_id='carrito_activo', items=[primer_item])
-        coleccion_carritos.insert_one(nuevo_carrito.toDBCollection())
-    else:
-        items_actuales = carrito.get('items', [])
-        item_existente = next((i for i in items_actuales if i.get('producto_id') == producto_id_str), None)
-
-        if item_existente:
-            nueva_cantidad = int(item_existente.get('cantidad', 1)) + 1
-            if nueva_cantidad <= stock_disponible:
-                nuevo_subtotal = round(precio_unitario * nueva_cantidad, 2)
-                nuevo_total = round(
-                    sum(
-                        nuevo_subtotal if i.get('producto_id') == producto_id_str else float(i.get('subtotal', 0))
-                        for i in items_actuales
-                    ),
-                    2
-                )
-                coleccion_carritos.update_one(
-                    {'usuario_id': 'carrito_activo', 'items.producto_id': producto_id_str},
-                    {
-                        '$set': {
-                            'items.$.cantidad': nueva_cantidad,
-                            'items.$.subtotal': nuevo_subtotal,
-                            'total_general': nuevo_total,
-                            'fecha': datetime.now()
-                        }
-                    }
-                )
-        else:
-            nuevo_item = ItemCarrito(producto_id_str, producto['nombre'], precio_unitario, 1).toDBCollection()
-            nuevo_total = round(float(carrito.get('total_general', 0)) + nuevo_item['subtotal'], 2)
-            coleccion_carritos.update_one(
-                {'usuario_id': 'carrito_activo'},
-                {
-                    '$push': {'items': nuevo_item},
-                    '$set': {
-                        'total_general': nuevo_total,
-                        'fecha': datetime.now()
-                    }
-                }
-            )
-
-    return redirect(request.referrer or url_for('listar_productos'))
 
 def recalcular_total_carrito():
-    carrito = coleccion_carritos.find_one({'usuario_id': 'carrito_activo'})
+    carrito = coleccion_carritos.find_one({'usuario_id': session.get('usuario')})
     if carrito:
         items = carrito.get('items', [])
         total = round(sum(float(i.get('subtotal', 0)) for i in items), 2)
         coleccion_carritos.update_one(
-            {'usuario_id': 'carrito_activo'},
+            {'usuario_id': session.get('usuario')},
             {'$set': {'total_general': total, 'fecha': datetime.now()}}
         )
 
 
 @app.route('/cart')
 def ver_carrito():
-    carrito = coleccion_carritos.find_one({'usuario_id': 'carrito_activo'})
+    carrito = coleccion_carritos.find_one({'usuario_id': session.get('usuario')})
     items_vista = []
     total_general = 0.0
 
@@ -333,125 +350,35 @@ def ver_carrito():
             })
         total_general = round(sum(i['subtotal'] for i in items_vista), 2)
 
-    return render_template('carrito.html', items=items_vista, total_general=total_general)
+    return render_template('carrito.html', items=items_vista, total_general=total_general, clave_compra=secrets.token_urlsafe(32))
 
 
 @app.route('/cart/update/<id>', methods=['POST'])
 def actualizar_cantidad_carrito(id):
-    accion = request.form.get('accion')
-    carrito = coleccion_carritos.find_one({'usuario_id': 'carrito_activo'})
-    if not carrito:
-        return redirect(url_for('ver_carrito'))
-
-    items = carrito.get('items', [])
-    item_actual = next((i for i in items if i.get('producto_id') == str(id)), None)
-    if not item_actual:
-        return redirect(url_for('ver_carrito'))
-
-    cantidad_actual = int(item_actual.get('cantidad', 1))
-    precio_unitario = float(item_actual.get('precio_unitario', 0))
-
-    if accion == 'sumar':
-        try:
-            prod_db = coleccion_productos.find_one({'_id': ObjectId(id)})
-            stock_real = int(prod_db.get('stock', 0)) if prod_db else 0
-        except Exception:
-            stock_real = 0
-
-        if cantidad_actual + 1 <= stock_real:
-            nueva_cant = cantidad_actual + 1
-            nuevo_sub = round(precio_unitario * nueva_cant, 2)
-            coleccion_carritos.update_one(
-                {'usuario_id': 'carrito_activo', 'items.producto_id': str(id)},
-                {'$set': {'items.$.cantidad': nueva_cant, 'items.$.subtotal': nuevo_sub}}
-            )
-            recalcular_total_carrito()
-
-    elif accion == 'restar':
-        nueva_cant = cantidad_actual - 1
-        if nueva_cant <= 0:
-            coleccion_carritos.update_one(
-                {'usuario_id': 'carrito_activo'},
-                {'$pull': {'items': {'producto_id': str(id)}}}
-            )
-        else:
-            nuevo_sub = round(precio_unitario * nueva_cant, 2)
-            coleccion_carritos.update_one(
-                {'usuario_id': 'carrito_activo', 'items.producto_id': str(id)},
-                {'$set': {'items.$.cantidad': nueva_cant, 'items.$.subtotal': nuevo_sub}}
-            )
-        recalcular_total_carrito()
-
+    try:
+        modificar_carrito(db, session['usuario'], ObjectId(id), request.form.get('accion'))
+    except (ValueError, ConflictoCarrito):
+        flash('No se pudo modificar el carrito', 'warning')
     return redirect(url_for('ver_carrito'))
-
 
 @app.route('/cart/remove/<id>', methods=['POST'])
 def eliminar_del_carrito(id):
-    coleccion_carritos.update_one(
-        {'usuario_id': 'carrito_activo'},
-        {'$pull': {'items': {'producto_id': str(id)}}}
-    )
-    recalcular_total_carrito()
+    try:
+        modificar_carrito(db, session['usuario'], ObjectId(id), 'quitar')
+    except (ValueError, ConflictoCarrito):
+        flash('No se pudo modificar el carrito', 'warning')
     return redirect(url_for('ver_carrito'))
 
 @app.route('/cart/checkout', methods=['POST'])
 def procesar_checkout():
-    carrito = coleccion_carritos.find_one({'usuario_id': 'carrito_activo'})
-    if not carrito or not carrito.get('items'):
+    try:
+        venta = confirmar_venta(db, session['usuario'], request.form.get('clave_compra', ''),
+                                request.form.get('metodo_pago', ''))
+    except VentaInvalida as e:
+        flash(str(e), 'warning')
         return redirect(url_for('ver_carrito'))
+    return render_template('comprobante_venta.html', venta=venta, venta_id=venta['_id'])
 
-    items = carrito.get('items', [])
-    metodo_pago = request.form.get('metodo_pago', 'Efectivo')
-
-    # 1. Validar stock disponible de TODOS los ítems antes de procesar nada
-    for item in items:
-        try:
-            prod_db = coleccion_productos.find_one({'_id': ObjectId(item['producto_id'])})
-        except Exception:
-            prod_db = None
-
-        stock_actual = int(prod_db.get('stock', 0)) if prod_db else 0
-        cantidad_pedida = int(item.get('cantidad', 0))
-
-        if not prod_db or cantidad_pedida > stock_actual:
-            return redirect(url_for('ver_carrito'))
-
-    # 2. Insertar el comprobante completo en la colección 'ventas' con subdocumentos embebidos
-    nueva_venta = Venta(items=items, metodo_pago=metodo_pago)
-    venta_doc = nueva_venta.toDBCollection()
-    resultado = coleccion_ventas.insert_one(venta_doc)
-
-# 3. Descontar el stock en 'productos' usando $inc y evaluar alertas
-    for item in items:
-      coleccion_productos.update_one(
-          {'_id': ObjectId(item['producto_id'])},
-          {'$inc': {'stock': -int(item['cantidad'])}}
-      )
-      prod_actualizado = coleccion_productos.find_one({'_id': ObjectId(item['producto_id'])})
-      if prod_actualizado:
-          evaluar_y_generar_alerta_stock(
-              prod_actualizado['_id'],
-              prod_actualizado['nombre'],
-              prod_actualizado['stock']
-          )
-
-    # 4. Vaciar el carrito activo en MongoDB
-    coleccion_carritos.update_one(
-        {'usuario_id': 'carrito_activo'},
-        {
-            '$set': {
-                'items': [],
-                'total_general': 0.0,
-                'fecha': datetime.now()
-            }
-        }
-    )
-
-    return render_template(
-        'comprobante_venta.html',
-        venta=venta_doc,
-        venta_id=resultado.inserted_id
-    )
 @app.route('/notifications')
 def ver_notificaciones():
     notificaciones = list(coleccion_notificaciones.find().sort('fecha', -1))
@@ -478,4 +405,4 @@ def marcar_todas_notificaciones_leidas():
     )
     return redirect(url_for('ver_notificaciones'))
 if __name__ == '__main__':
-    app.run(debug=True, port=4000)
+    app.run(debug=False, port=4000)

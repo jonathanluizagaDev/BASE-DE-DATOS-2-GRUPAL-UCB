@@ -12,6 +12,7 @@
         <div class="container">
             <a class="navbar-brand fw-bold" href="/products">Inventario Farmacia</a>
             <div class="d-flex align-items-center gap-2">
+<form method="POST" action="/logout"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-outline-light">Cerrar sesión</button></form>
                 <a href="/notifications" class="btn btn-outline-light btn-sm">
                   Notificaciones
                   {% if total_notificaciones_no_leidas > 0 %}
@@ -112,6 +113,7 @@
 
                     <div class="card-footer bg-white border-top-0 pb-3 pt-0">
                         <form action="/cart/add/{{ producto._id }}" method="POST" class="d-grid mb-2">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             {% if producto.stock > 0 %}
                                 <button type="submit" class="btn btn-success btn-sm fw-semibold">
                                     Agregar al carrito

@@ -21,6 +21,7 @@
     </nav>
 
     <div class="container mb-5">
+        {% for categoria, mensaje in get_flashed_messages(with_categories=true) %}<div class="alert alert-warning" role="alert">{{ mensaje }}</div>{% endfor %}
         <div class="d-flex justify-content-between align-items-center mb-4">
             <div>
                 <h3 class="fw-bold text-dark mb-0">Carrito de Compras Persistente</h3>
@@ -66,6 +67,7 @@
                                         <td class="text-center">
                                             <div class="d-inline-flex align-items-center gap-1">
                                                 <form action="/cart/update/{{ item.producto_id }}" method="POST" class="d-inline">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                                     <input type="hidden" name="accion" value="restar">
                                                     <button type="submit" class="btn btn-outline-secondary btn-sm px-2 fw-bold">-</button>
                                                 </form>
@@ -73,6 +75,7 @@
                                                 <span class="px-2 fw-bold">{{ item.cantidad }}</span>
 
                                                 <form action="/cart/update/{{ item.producto_id }}" method="POST" class="d-inline">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                                     <input type="hidden" name="accion" value="sumar">
                                                     {% if item.cantidad < item.stock_disponible %}
                                                         <button type="submit" class="btn btn-outline-success btn-sm px-2 fw-bold">+</button>
@@ -89,6 +92,7 @@
 
                                         <td class="text-center pe-3">
                                             <form action="/cart/remove/{{ item.producto_id }}" method="POST">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                                 <button type="submit" class="btn btn-outline-danger btn-sm">Quitar</button>
                                             </form>
                                         </td>
@@ -119,6 +123,8 @@
                         </div>
 
                         <form action="/cart/checkout" method="POST" class="d-grid gap-2">
+<input type="hidden" name="clave_compra" value="{{ clave_compra }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <div class="mb-2">
                                 <label class="form-label small fw-semibold text-secondary mb-1">Método de pago</label>
                                 <select name="metodo_pago" class="form-select form-select-sm">

@@ -95,3 +95,36 @@ Las pruebas usan una base temporal `test_t15_<identificador>` que eliminan al te
 
 
    VIDEO DEMOSTRATIVO: https://drive.google.com/drive/folders/1niamBwVeMOJFa2SXAakhIViyzgpr70jc?usp=sharing
+
+
+## Acceso y compras transaccionales
+
+La aplicación necesita el replica set `farmacia` en MongoDB y una clave de sesión
+persistente. Ver [configuración de MongoDB](docs/mongodb-transacciones.md).
+Para la instalación de esta computadora se utiliza:
+
+```powershell
+$env:MONGO_URI = 'mongodb://127.0.0.1:27017/?replicaSet=farmacia'
+$env:SECRET_KEY = '<clave aleatoria larga y privada>'
+.\.venv\Scripts\python.exe -m flask --app app crear-usuario administrador --rol admin
+.\.venv\Scripts\python.exe -m flask --app app run --port 4000
+```
+
+El comando solicita la contraseña sin mostrarla (mínimo 12 caracteres). El mismo
+comando permite crear cuentas con `--rol vendedor`. El administrador gestiona
+productos, reportes y notificaciones; el vendedor consulta productos y usa su
+propio carrito y checkout. La clave de sesión debe conservarse en secreto y ser
+estable entre reinicios. Con HTTPS, configurar también `$env:COOKIE_SECURE='true'`.
+
+Cada carrito pertenece al identificador del usuario. El antiguo documento
+`carrito_activo` queda conservado y no se asigna automáticamente a nadie: revisarlo
+en Compass y decidir manualmente su destino antes de cualquier migración.
+El checkout utiliza una transacción MongoDB y una clave única por formulario;
+las compras anteriores siguen disponibles en el reporte.
+
+Las pruebas requieren un replica set local activo y crean bases temporales:
+
+```powershell
+$env:SECRET_KEY = 'clave-solo-para-pruebas'
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```

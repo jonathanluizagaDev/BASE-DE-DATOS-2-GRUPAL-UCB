@@ -38,6 +38,7 @@
             <div class="d-flex gap-2">
                 {% if total_notificaciones_no_leidas > 0 %}
                 <form action="/notifications/read-all" method="POST">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit" class="btn btn-success btn-sm fw-semibold">
                         Marcar todas como leídas ({{ total_notificaciones_no_leidas }})
                     </button>
@@ -89,6 +90,7 @@
 
                             {% if not notif.leida %}
                                 <form action="/notifications/{{ notif._id }}/read" method="POST">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                     <button type="submit" class="btn btn-outline-success btn-sm fw-semibold">
                                         Marcar como leída
                                     </button>
