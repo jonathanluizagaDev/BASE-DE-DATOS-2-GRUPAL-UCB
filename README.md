@@ -44,6 +44,26 @@ proyecto-farmacia/
 * **MongoDB Community Server** ejecutándose localmente en el puerto `27017` y **MongoDB Compass** (opcional para inspección visual).
 * Dependencias de Python: `Flask`, `PyMongo` y `Werkzeug`.
 
+## T-15: Historial de ventas y reporte analítico
+
+Accede a **Historial de ventas** desde el inventario o abre `http://localhost:4000/sales`.
+
+* Las tarjetas superiores muestran los ingresos totales, la cantidad de ventas y el medicamento más vendido.
+* El historial presenta las ventas más recientes primero. Cada venta se despliega para ver los productos embebidos, sus precios al comprar, cantidades y subtotales.
+* `reportes.py` ejecuta `aggregate()` sobre `ventas`: `$facet` separa el resumen del ranking, `$unwind` descompone los productos, `$group` suma las métricas y `$sort` ordena el ranking por unidades e ingresos. Los totales se agrupan sin descomponer los items para evitar contar una compra varias veces.
+* El ranking agrupa por `producto_id`, conserva separados los productos con igual nombre y utiliza el nombre de la venta más reciente. No consulta el catálogo actual: el historial se conserva aunque un producto sea editado o eliminado.
+* Sin ventas se muestran indicadores en cero y mensajes de estado vacío. El reporte se recalcula al abrir o actualizar la página.
+
+**Integración:** utiliza los documentos de la clase `Venta` de `modelos_nosql.py` (`items`, `total_general`, `metodo_pago`, `fecha`). La confirmación y el registro de compras corresponden a T-12, cuyo flujo aún no está incluido en esta copia. T-15 consulta las ventas existentes y no agrega datos de demostración a la base real.
+
+Para validar T-15 con MongoDB Server activo:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+Las pruebas usan una base temporal `test_t15_<identificador>` que eliminan al terminar. Comprueban totales, ranking por identidad, desempates, orden del historial, detalles desplegables y estado vacío.
+
 ---
 
 ## Instalación y ejecución local
@@ -54,17 +74,20 @@ proyecto-farmacia/
    cd proyecto-farmacia
    ```
 
-2. **Instalar las librerías necesarias:**
-   ```bash
-   py -m pip install flask pymongo
+2. **Crear el entorno e instalar las librerías necesarias (PowerShell):**
+   ```powershell
+   py -3.12 -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
    ```
 
 3. **Verificar el servicio de MongoDB:**
-   Asegúrate de que el servicio **MongoDB Server** esté activo en `mongodb://localhost:27017/`. La aplicación creará automáticamente la base de datos **`BD_Farmacia`** y la colección **`productos`** al insertar el primer registro.
+   Asegúrate de que el servicio **MongoDB Server** esté activo en `mongodb://127.0.0.1:27017/`. En MongoDB Compass, utiliza esa misma URI para ver la base **`BD_Farmacia`** y sus colecciones: `productos`, `carritos`, `ventas` y `notificaciones`. Compass es el visor; MongoDB Server debe estar ejecutándose.
+
+   La conexión se verifica con un `ping` al iniciar. Opcionalmente puedes configurar las variables de entorno `MONGO_URI` y `MONGO_DB` antes de ejecutar la aplicación; los valores predeterminados son la URI local anterior y `BD_Farmacia`.
 
 4. **Iniciar la aplicación:**
-   ```bash
-   py app.py
+   ```powershell
+   .\.venv\Scripts\python.exe app.py
    ```
 
 5. **Abrir en el navegador:**
