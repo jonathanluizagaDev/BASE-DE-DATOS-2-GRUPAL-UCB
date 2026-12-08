@@ -23,40 +23,46 @@
                         <h4 class="mb-0 text-success fw-bold">Registrar Nuevo Producto</h4>
                     </div>
                     <div class="card-body p-4">
+                        {% if errores %}
+                        <div class="alert alert-danger" role="alert">
+                            <strong>Revisa los datos del producto:</strong>
+                            <ul class="mb-0">{% for mensaje in errores.values() %}<li>{{ mensaje }}</li>{% endfor %}</ul>
+                        </div>
+                        {% endif %}
                         <form action="/products/new" method="POST" enctype="multipart/form-data">
                             
                             <div class="mb-3">
                                 <label class="form-label fw-semibold">Nombre del medicamento o producto</label>
-                                <input type="text" name="nombre" class="form-control" placeholder="Ej: Paracetamol 500mg" required>
+                                <input type="text" name="nombre" value="{{ request.form.get('nombre', '') }}" class="form-control" placeholder="Ej: Paracetamol 500mg" required>
                             </div>
 
                             <div class="mb-3">
                                 <label class="form-label fw-semibold">Categoría</label>
                                 <select name="categoria" class="form-select" required>
-                                    <option value="" selected disabled>Selecciona una categoría...</option>
-                                    <option value="Analgésicos">Analgésicos</option>
-                                    <option value="Antibióticos">Antibióticos</option>
-                                    <option value="Vitaminas y Suplementos">Vitaminas y Suplementos</option>
-                                    <option value="Cuidado Personal">Cuidado Personal</option>
-                                    <option value="Primeros Auxilios">Primeros Auxilios</option>
-                                    <option value="Dermatología">Dermatología</option>
+                                    <option value="" {% if not request.form.get('categoria') %}selected{% endif %} disabled>Selecciona una categoría...</option>
+                                    <option value="Analgésicos" {% if request.form.get('categoria') == 'Analgésicos' %}selected{% endif %}>Analgésicos</option>
+                                    <option value="Antibióticos" {% if request.form.get('categoria') == 'Antibióticos' %}selected{% endif %}>Antibióticos</option>
+                                    <option value="Vitaminas y Suplementos" {% if request.form.get('categoria') == 'Vitaminas y Suplementos' %}selected{% endif %}>Vitaminas y Suplementos</option>
+                                    <option value="Cuidado Personal" {% if request.form.get('categoria') == 'Cuidado Personal' %}selected{% endif %}>Cuidado Personal</option>
+                                    <option value="Primeros Auxilios" {% if request.form.get('categoria') == 'Primeros Auxilios' %}selected{% endif %}>Primeros Auxilios</option>
+                                    <option value="Dermatología" {% if request.form.get('categoria') == 'Dermatología' %}selected{% endif %}>Dermatología</option>
                                 </select>
                             </div>
 
                             <div class="row">
                                 <div class="col-md-6 mb-3">
                                     <label class="form-label fw-semibold">Precio (Bs.)</label>
-                                    <input type="number" step="0.01" min="0" name="precio" class="form-control" placeholder="0.00" required>
+                                    <input type="number" step="0.01" min="0" name="precio" value="{{ request.form.get('precio', '') }}" class="form-control" placeholder="0.00" required>
                                 </div>
                                 <div class="col-md-6 mb-3">
                                     <label class="form-label fw-semibold">Stock (Unidades)</label>
-                                    <input type="number" min="0" name="stock" class="form-control" placeholder="0" required>
+                                    <input type="number" min="0" name="stock" value="{{ request.form.get('stock', '') }}" class="form-control" placeholder="0" required>
                                 </div>
                             </div>
 
                             <div class="mb-3">
                                 <label class="form-label fw-semibold">Descripción / Indicaciones</label>
-                                <textarea name="descripcion" rows="3" class="form-control" placeholder="Detalles, presentación o uso del producto..." required></textarea>
+                                <textarea name="descripcion" rows="3" class="form-control" placeholder="Detalles, presentación o uso del producto..." required>{{ request.form.get('descripcion', '') }}</textarea>
                             </div>
 
                             <hr class="my-4">
@@ -69,7 +75,7 @@
 
                             <div class="mb-3">
                                 <label class="form-label">Opción B: Pegar URL de imagen</label>
-                                <input type="url" name="imagen_url" class="form-control" placeholder="https://ejemplo.com/medicamento.jpg">
+                                <input type="url" name="imagen_url" value="{{ request.form.get('imagen_url', '') }}" class="form-control" placeholder="https://ejemplo.com/medicamento.jpg">
                                 <div class="form-text">Si dejas ambos campos vacíos, se asignará una imagen por defecto automáticamente.</div>
                             </div>
 
