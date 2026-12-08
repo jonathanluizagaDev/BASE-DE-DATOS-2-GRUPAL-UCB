@@ -6,7 +6,7 @@ from flask import Flask, render_template, request, redirect, url_for
 from werkzeug.utils import secure_filename
 from bson.objectid import ObjectId
 from database import dbConnection, obtenerColecciones
-from productos import Producto
+from productos import Producto, validar_producto, DatosProductoInvalidos
 from modelos_nosql import ItemCarrito, Carrito
 from reportes import obtener_reporte_ventas
 from modelos_nosql import ItemCarrito, Carrito, Venta
@@ -137,6 +137,11 @@ def nuevo_producto():
         stock = request.form.get('stock', 0)
         descripcion = request.form.get('descripcion', '').strip()
 
+        try:
+            nombre, precio, stock = validar_producto(nombre, precio, stock)
+        except DatosProductoInvalidos as error:
+            return render_template('nuevo_producto.html', errores=error.errores), 400
+
         archivo = request.files.get('imagen_archivo')
         url_imagen = request.form.get('imagen_url', '').strip()
 
@@ -187,6 +192,11 @@ def editar_producto(id):
         precio = request.form.get('precio', 0)
         stock = request.form.get('stock', 0)
         descripcion = request.form.get('descripcion', '').strip()
+
+        try:
+            nombre, precio, stock = validar_producto(nombre, precio, stock)
+        except DatosProductoInvalidos as error:
+            return render_template('editar_producto.html', producto=producto, errores=error.errores), 400
 
         archivo = request.files.get('imagen_archivo')
         url_imagen = request.form.get('imagen_url', '').strip()
