@@ -54,7 +54,7 @@ Accede a **Historial de ventas** desde el inventario o abre `http://localhost:40
 * El ranking agrupa por `producto_id`, conserva separados los productos con igual nombre y utiliza el nombre de la venta más reciente. No consulta el catálogo actual: el historial se conserva aunque un producto sea editado o eliminado.
 * Sin ventas se muestran indicadores en cero y mensajes de estado vacío. El reporte se recalcula al abrir o actualizar la página.
 
-**Integración:** utiliza los documentos de la clase `Venta` de `modelos_nosql.py` (`items`, `total_general`, `metodo_pago`, `fecha`). La confirmación y el registro de compras corresponden a T-12, cuyo flujo aún no está incluido en esta copia. T-15 consulta las ventas existentes y no agrega datos de demostración a la base real.
+**Integración:** utiliza los documentos de la clase `Venta` de `modelos_nosql.py` (`items`, `total_general`, `metodo_pago`, `fecha`). La confirmación y el registro de compras de T-12 están integrados en esta versión. T-15 consulta las ventas existentes y no agrega datos de demostración a la base real.
 
 Para validar T-15 con MongoDB Server activo:
 
@@ -76,7 +76,7 @@ Las pruebas usan una base temporal `test_t15_<identificador>` que eliminan al te
 
 2. **Crear el entorno e instalar las librerías necesarias (PowerShell):**
    ```powershell
-   py -3.12 -m venv .venv
+   py -3 -m venv .venv
    .\.venv\Scripts\python.exe -m pip install -r requirements.txt
    ```
 
@@ -108,7 +108,7 @@ renderiza las vistas Jinja de `templates/`. `database.py` configura la conexión
 | `productos` | Catálogo con nombre, descripción, precio, stock, categoría e imagen; `_id` es un ObjectId. |
 | `carritos` | Documento por carrito con `usuario_id`, array embebido `items`, `total_general` y `fecha`. Actualmente se utiliza el carrito compartido `carrito_activo`; no hay autenticación ni aislamiento por usuario. |
 | `ventas` | Copia histórica de `items`, `total_general`, `metodo_pago` y `fecha`. Conserva nombres y precios de la compra aunque cambie el catálogo. |
-| `notificaciones` | Documentos con `tipo_alerta`, `mensaje`, `leida`, `fecha` y campos adicionales según la alerta. El modelo existe; generación automática y centro de alertas están pendientes. |
+| `notificaciones` | Documentos con `tipo_alerta`, `mensaje`, `leida`, `fecha` y campos adicionales según la alerta. Las alertas de stock se generan al editar productos o confirmar ventas y se consultan en `/notifications`. |
 
 Cada item embebido contiene `producto_id` (cadena), `nombre`, `precio_unitario`,
 `cantidad` y `subtotal`. El embedding permite leer el carrito completo en un
@@ -121,7 +121,7 @@ El reporte de ventas calcula las métricas en MongoDB con `aggregate()` y
 usa `$unwind`, `$group` y `$sort` para clasificar productos por unidades vendidas.
 Se recalcula al consultar `/sales`; no es una vista materializada ni un reporte
 almacenado. Las operaciones sobre carrito, stock y venta no implementan todavía
-una transacción conjunta. La confirmación de compra corresponde a T12.
+una transacción conjunta. La confirmación de compra está implementada en `/cart/checkout`.
 
 ## Colaboración y entrega
 
@@ -133,6 +133,11 @@ Pull Requests fusionados en el historial de `main`:
 - [PR #1: modelos NoSQL T9](https://github.com/jonathanluizagaDev/BASE-DE-DATOS-2-GRUPAL-UCB/pull/1).
 - [PR #2: agregar al carrito T10](https://github.com/jonathanluizagaDev/BASE-DE-DATOS-2-GRUPAL-UCB/pull/2).
 - [PR #3: historial y reporte T15](https://github.com/jonathanluizagaDev/BASE-DE-DATOS-2-GRUPAL-UCB/pull/3).
+- [PR #5: vista del carrito T11](https://github.com/jonathanluizagaDev/BASE-DE-DATOS-2-GRUPAL-UCB/pull/5).
+- [PR #6: confirmación de compra T12](https://github.com/jonathanluizagaDev/BASE-DE-DATOS-2-GRUPAL-UCB/pull/6).
+- [PR #7: alertas de stock T13](https://github.com/jonathanluizagaDev/BASE-DE-DATOS-2-GRUPAL-UCB/pull/7).
+- [PR #8: centro de notificaciones T14](https://github.com/jonathanluizagaDev/BASE-DE-DATOS-2-GRUPAL-UCB/pull/8).
+- [PR #10: validación de productos](https://github.com/jonathanluizagaDev/BASE-DE-DATOS-2-GRUPAL-UCB/pull/10).
 
 Video final en YouTube: **pendiente de grabación y publicación**. El enlace de
 Drive anterior es material previo y no acredita este criterio de T16.
