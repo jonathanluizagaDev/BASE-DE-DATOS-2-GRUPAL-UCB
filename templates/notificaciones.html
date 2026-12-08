@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Centro de Alertas - Farmacia</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+
+    <nav class="navbar navbar-dark bg-success mb-4 shadow-sm">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="/products">Inventario Farmacia</a>
+            <div class="d-flex align-items-center gap-2">
+                <a href="/notifications" class="btn btn-outline-light btn-sm active">
+                    Notificaciones
+                    {% if total_notificaciones_no_leidas > 0 %}
+                        <span class="badge bg-danger ms-1">{{ total_notificaciones_no_leidas }}</span>
+                    {% else %}
+                        <span class="badge bg-secondary ms-1">0</span>
+                    {% endif %}
+                </a>
+                <a href="/cart" class="btn btn-warning text-dark fw-semibold btn-sm">
+                    Carrito <span class="badge bg-dark text-white ms-1">{{ total_items_carrito }}</span>
+                </a>
+                <a href="/products" class="btn btn-light text-success fw-semibold btn-sm">Inventario</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mb-5">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+            <div>
+                <h3 class="fw-bold text-dark mb-0">Historial de Notificaciones y Alertas</h3>
+                <small class="text-muted">Control automático de incidencias de stock bajo y productos agotados</small>
+            </div>
+
+            <div class="d-flex gap-2">
+                {% if total_notificaciones_no_leidas > 0 %}
+                <form action="/notifications/read-all" method="POST">
+                    <button type="submit" class="btn btn-success btn-sm fw-semibold">
+                        Marcar todas como leídas ({{ total_notificaciones_no_leidas }})
+                    </button>
+                </form>
+                {% endif %}
+                <a href="/products" class="btn btn-outline-secondary btn-sm">&larr; Volver al inventario</a>
+            </div>
+        </div>
+
+        {% if notificaciones %}
+        <div class="row g-3">
+            {% for notif in notificaciones %}
+            <div class="col-12">
+                <div class="card shadow-sm border-0 border-start border-4 {% if notif.nivel_prioridad == 'Crítica' %}border-danger{% else %}border-warning{% endif %} {% if notif.leida %}opacity-75{% endif %}">
+                    <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+                        <div>
+                            <div class="d-flex align-items-center gap-2 mb-1">
+                                {% if notif.nivel_prioridad == 'Crítica' %}
+                                    <span class="badge bg-danger">{{ notif.tipo_alerta }} (Prioridad Crítica)</span>
+                                {% else %}
+                                    <span class="badge bg-warning text-dark">{{ notif.tipo_alerta }} (Prioridad Preventiva)</span>
+                                {% endif %}
+
+                                {% if not notif.leida %}
+                                    <span class="badge bg-primary">Nueva</span>
+                                {% else %}
+                                    <span class="badge bg-secondary">Leída</span>
+                                {% endif %}
+
+                                <small class="text-muted">
+                                    {{ notif.fecha.strftime('%d/%m/%Y %H:%M:%S') if notif.fecha else '' }}
+                                </small>
+                            </div>
+
+                            <h6 class="fw-bold text-dark mb-1">{{ notif.mensaje }}</h6>
+                            <small class="text-muted">
+                                Medicamento: <strong>{{ notif.nombre }}</strong> &bull;
+                                Stock registrado: <strong>{{ notif.stock_actual }} uds.</strong> &bull;
+                                ID Producto: <code>{{ notif.producto_id }}</code>
+                            </small>
+                        </div>
+
+                        <div class="d-flex align-items-center gap-2">
+                            {% if notif.producto_id %}
+                                <a href="/products/{{ notif.producto_id }}/edit" class="btn btn-outline-primary btn-sm">
+                                    Reabastecer stock
+                                </a>
+                            {% endif %}
+
+                            {% if not notif.leida %}
+                                <form action="/notifications/{{ notif._id }}/read" method="POST">
+                                    <button type="submit" class="btn btn-outline-success btn-sm fw-semibold">
+                                        Marcar como leída
+                                    </button>
+                                </form>
+                            {% else %}
+                                <span class="text-success small fw-semibold px-2">&#10003; Revisada</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="card shadow-sm border-0 text-center py-5">
+            <div class="card-body">
+                <h5 class="fw-bold text-secondary mb-2">No hay notificaciones registradas</h5>
+                <p class="text-muted mb-3">Las alertas se generan automáticamente cuando un medicamento queda con 5 o menos unidades tras una venta o edición.</p>
+                <a href="/products" class="btn btn-success btn-sm">Ir al inventario</a>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+</body>
+</html>

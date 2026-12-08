@@ -44,13 +44,18 @@ def historial_ventas():
     return render_template('ventas.html', ventas=ventas, resumen=resumen, ranking=ranking)
 
 @app.context_processor
-def inyectar_contador_carrito():
+def inyectar_contadores_navbar():
     carrito = coleccion_carritos.find_one({'usuario_id': 'carrito_activo'})
     total_items = 0
     if carrito and 'items' in carrito:
         total_items = sum(int(item.get('cantidad', 0)) for item in carrito['items'])
-    return {'total_items_carrito': total_items}
 
+    no_leidas = coleccion_notificaciones.count_documents({'leida': False})
+
+    return {
+        'total_items_carrito': total_items,
+        'total_notificaciones_no_leidas': no_leidas
+    }
 def evaluar_y_generar_alerta_stock(producto_id, nombre, stock_resultante):
     stock_int = int(stock_resultante)
     if stock_int == 0:
@@ -447,6 +452,30 @@ def procesar_checkout():
         venta=venta_doc,
         venta_id=resultado.inserted_id
     )
+@app.route('/notifications')
+def ver_notificaciones():
+    notificaciones = list(coleccion_notificaciones.find().sort('fecha', -1))
+    return render_template('notificaciones.html', notificaciones=notificaciones)
 
+
+@app.route('/notifications/<id>/read', methods=['POST'])
+def marcar_notificacion_leida(id):
+    try:
+        coleccion_notificaciones.update_one(
+            {'_id': ObjectId(id)},
+            {'$set': {'leida': True}}
+        )
+    except Exception:
+        pass
+    return redirect(url_for('ver_notificaciones'))
+
+
+@app.route('/notifications/read-all', methods=['POST'])
+def marcar_todas_notificaciones_leidas():
+    coleccion_notificaciones.update_many(
+        {'leida': False},
+        {'$set': {'leida': True}}
+    )
+    return redirect(url_for('ver_notificaciones'))
 if __name__ == '__main__':
     app.run(debug=True, port=4000)
