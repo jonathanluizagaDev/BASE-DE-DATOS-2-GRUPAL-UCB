@@ -267,7 +267,8 @@ def agregar_al_carrito(id):
         if item_existente:
             nueva_cantidad = int(item_existente.get('cantidad', 1)) + 1
             if nueva_cantidad <= stock_disponible:
-                nuevo_subtotal = round(precio_unitario * nueva_cantidad, 2)
+                # Mantener el precio capturado al agregar el producto al carrito.
+                nuevo_subtotal = round(float(item_existente['precio_unitario']) * nueva_cantidad, 2)
                 nuevo_total = round(
                     sum(
                         nuevo_subtotal if i.get('producto_id') == producto_id_str else float(i.get('subtotal', 0))
