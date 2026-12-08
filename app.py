@@ -258,5 +258,108 @@ def agregar_al_carrito(id):
             )
 
     return redirect(request.referrer or url_for('listar_productos'))
+
+def recalcular_total_carrito():
+    carrito = coleccion_carritos.find_one({'usuario_id': 'carrito_activo'})
+    if carrito:
+        items = carrito.get('items', [])
+        total = round(sum(float(i.get('subtotal', 0)) for i in items), 2)
+        coleccion_carritos.update_one(
+            {'usuario_id': 'carrito_activo'},
+            {'$set': {'total_general': total, 'fecha': datetime.now()}}
+        )
+
+
+@app.route('/cart')
+def ver_carrito():
+    carrito = coleccion_carritos.find_one({'usuario_id': 'carrito_activo'})
+    items_vista = []
+    total_general = 0.0
+
+    if carrito and carrito.get('items'):
+        for item in carrito['items']:
+            prod_id = item.get('producto_id')
+            stock_disp = 0
+            imagen = '/static/uploads/default.svg'
+            try:
+                prod_db = coleccion_productos.find_one({'_id': ObjectId(prod_id)})
+                if prod_db:
+                    stock_disp = int(prod_db.get('stock', 0))
+                    imagen = prod_db.get('imagen', imagen)
+            except Exception:
+                pass
+
+            items_vista.append({
+                'producto_id': prod_id,
+                'nombre': item.get('nombre'),
+                'precio_unitario': float(item.get('precio_unitario', 0)),
+                'cantidad': int(item.get('cantidad', 1)),
+                'subtotal': float(item.get('subtotal', 0)),
+                'stock_disponible': stock_disp,
+                'imagen': imagen
+            })
+        total_general = round(sum(i['subtotal'] for i in items_vista), 2)
+
+    return render_template('carrito.html', items=items_vista, total_general=total_general)
+
+
+@app.route('/cart/update/<id>', methods=['POST'])
+def actualizar_cantidad_carrito(id):
+    accion = request.form.get('accion')
+    carrito = coleccion_carritos.find_one({'usuario_id': 'carrito_activo'})
+    if not carrito:
+        return redirect(url_for('ver_carrito'))
+
+    items = carrito.get('items', [])
+    item_actual = next((i for i in items if i.get('producto_id') == str(id)), None)
+    if not item_actual:
+        return redirect(url_for('ver_carrito'))
+
+    cantidad_actual = int(item_actual.get('cantidad', 1))
+    precio_unitario = float(item_actual.get('precio_unitario', 0))
+
+    if accion == 'sumar':
+        try:
+            prod_db = coleccion_productos.find_one({'_id': ObjectId(id)})
+            stock_real = int(prod_db.get('stock', 0)) if prod_db else 0
+        except Exception:
+            stock_real = 0
+
+        if cantidad_actual + 1 <= stock_real:
+            nueva_cant = cantidad_actual + 1
+            nuevo_sub = round(precio_unitario * nueva_cant, 2)
+            coleccion_carritos.update_one(
+                {'usuario_id': 'carrito_activo', 'items.producto_id': str(id)},
+                {'$set': {'items.$.cantidad': nueva_cant, 'items.$.subtotal': nuevo_sub}}
+            )
+            recalcular_total_carrito()
+
+    elif accion == 'restar':
+        nueva_cant = cantidad_actual - 1
+        if nueva_cant <= 0:
+            coleccion_carritos.update_one(
+                {'usuario_id': 'carrito_activo'},
+                {'$pull': {'items': {'producto_id': str(id)}}}
+            )
+        else:
+            nuevo_sub = round(precio_unitario * nueva_cant, 2)
+            coleccion_carritos.update_one(
+                {'usuario_id': 'carrito_activo', 'items.producto_id': str(id)},
+                {'$set': {'items.$.cantidad': nueva_cant, 'items.$.subtotal': nuevo_sub}}
+            )
+        recalcular_total_carrito()
+
+    return redirect(url_for('ver_carrito'))
+
+
+@app.route('/cart/remove/<id>', methods=['POST'])
+def eliminar_del_carrito(id):
+    coleccion_carritos.update_one(
+        {'usuario_id': 'carrito_activo'},
+        {'$pull': {'items': {'producto_id': str(id)}}}
+    )
+    recalcular_total_carrito()
+    return redirect(url_for('ver_carrito'))
+
 if __name__ == '__main__':
     app.run(debug=True, port=4000)
