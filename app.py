@@ -10,7 +10,7 @@ from productos import Producto
 from modelos_nosql import ItemCarrito, Carrito
 from reportes import obtener_reporte_ventas
 from modelos_nosql import ItemCarrito, Carrito, Venta
-
+from modelos_nosql import ItemCarrito, Carrito, Venta, Notificacion
 app = Flask(__name__)
 
 # Configuración de carpeta para imágenes subidas
@@ -34,9 +34,7 @@ colecciones = obtenerColecciones()
 coleccion_productos = colecciones['productos']
 coleccion_carritos = colecciones['carritos']
 coleccion_ventas = colecciones['ventas']
-coleccion_productos = colecciones['productos']
-coleccion_carritos = colecciones['carritos']
-coleccion_ventas = colecciones['ventas']
+coleccion_notificaciones = colecciones['notificaciones']
 
 
 @app.route('/sales')
@@ -52,6 +50,31 @@ def inyectar_contador_carrito():
     if carrito and 'items' in carrito:
         total_items = sum(int(item.get('cantidad', 0)) for item in carrito['items'])
     return {'total_items_carrito': total_items}
+
+def evaluar_y_generar_alerta_stock(producto_id, nombre, stock_resultante):
+    stock_int = int(stock_resultante)
+    if stock_int == 0:
+        alerta = Notificacion(
+            tipo_alerta='Producto agotado',
+            mensaje=f'Alerta crítica: {nombre} se ha quedado sin unidades en inventario (0 uds.).',
+            leida=False,
+            producto_id=str(producto_id),
+            nombre=nombre,
+            stock_actual=stock_int,
+            nivel_prioridad='Crítica'
+        )
+        coleccion_notificaciones.insert_one(alerta.toDBCollection())
+    elif stock_int <= 5:
+        alerta = Notificacion(
+            tipo_alerta='Stock bajo',
+            mensaje=f'Alerta preventiva: {nombre} tiene stock bajo ({stock_int} uds. disponibles).',
+            leida=False,
+            producto_id=str(producto_id),
+            nombre=nombre,
+            stock_actual=stock_int,
+            nivel_prioridad='Preventiva'
+        )
+        coleccion_notificaciones.insert_one(alerta.toDBCollection())
 
 @app.route('/')
 def inicio():
@@ -180,6 +203,7 @@ def editar_producto(id):
             {'_id': ObjectId(id)},
             {'$set': producto_actualizado.toDBCollection()}
         )
+        evaluar_y_generar_alerta_stock(id, nombre, stock)
 
         return redirect(url_for('listar_productos'))
 
@@ -392,12 +416,19 @@ def procesar_checkout():
     venta_doc = nueva_venta.toDBCollection()
     resultado = coleccion_ventas.insert_one(venta_doc)
 
-    # 3. Descontar el stock en 'productos' usando el operador $inc
+# 3. Descontar el stock en 'productos' usando $inc y evaluar alertas
     for item in items:
-        coleccion_productos.update_one(
-            {'_id': ObjectId(item['producto_id'])},
-            {'$inc': {'stock': -int(item['cantidad'])}}
-        )
+      coleccion_productos.update_one(
+          {'_id': ObjectId(item['producto_id'])},
+          {'$inc': {'stock': -int(item['cantidad'])}}
+      )
+      prod_actualizado = coleccion_productos.find_one({'_id': ObjectId(item['producto_id'])})
+      if prod_actualizado:
+          evaluar_y_generar_alerta_stock(
+              prod_actualizado['_id'],
+              prod_actualizado['nombre'],
+              prod_actualizado['stock']
+          )
 
     # 4. Vaciar el carrito activo en MongoDB
     coleccion_carritos.update_one(
