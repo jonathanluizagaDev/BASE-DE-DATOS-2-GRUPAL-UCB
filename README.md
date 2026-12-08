@@ -138,6 +138,7 @@ Pull Requests fusionados en el historial de `main`:
 - [PR #7: alertas de stock T13](https://github.com/jonathanluizagaDev/BASE-DE-DATOS-2-GRUPAL-UCB/pull/7).
 - [PR #8: centro de notificaciones T14](https://github.com/jonathanluizagaDev/BASE-DE-DATOS-2-GRUPAL-UCB/pull/8).
 - [PR #10: validación de productos](https://github.com/jonathanluizagaDev/BASE-DE-DATOS-2-GRUPAL-UCB/pull/10).
+- [PR #11: consistencia de precio del carrito](https://github.com/jonathanluizagaDev/BASE-DE-DATOS-2-GRUPAL-UCB/pull/11).
 
 Video final en YouTube: **pendiente de grabación y publicación**. El enlace de
 Drive anterior es material previo y no acredita este criterio de T16.

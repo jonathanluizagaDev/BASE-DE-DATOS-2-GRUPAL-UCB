@@ -2,10 +2,10 @@
 
 ## Estado verificable
 
-- Ramas feature integradas mediante PR: #1 (T9), #2 (T10), #3 (T15), #5 (T11), #6 (T12), #7 (T13), #8 (T14) y #10 (validación).
+- Ramas feature integradas mediante PR: #1 (T9), #2 (T10), #3 (T15), #5 (T11), #6 (T12), #7 (T13), #8 (T14), #10 (validación) y #11 (precio del carrito).
 - Arquitectura de documentos embebidos, notificaciones y agregaciones: README.
 - Guía de colaboración y plantilla de PR: incluidas en esta rama.
-- Revisión de esta rama por un compañero y fusión: pendientes.
+- Revisar el historial del PR #4 para comprobar su estado y revisiones.
 - Video final en YouTube y evidencia de Daily: pendientes.
 
 ## Guion de grabación
