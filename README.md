@@ -140,5 +140,5 @@ Pull Requests fusionados en el historial de `main`:
 - [PR #10: validación de productos](https://github.com/jonathanluizagaDev/BASE-DE-DATOS-2-GRUPAL-UCB/pull/10).
 - [PR #11: consistencia de precio del carrito](https://github.com/jonathanluizagaDev/BASE-DE-DATOS-2-GRUPAL-UCB/pull/11).
 
-Video final en YouTube: **pendiente de grabación y publicación**. El enlace de
-Drive anterior es material previo y no acredita este criterio de T16.
+Video final en YouTube: https://youtu.be/6u0p-OjjHTU 
+El enlace de Drive anterior es material previo y no acredita este criterio de T16.
